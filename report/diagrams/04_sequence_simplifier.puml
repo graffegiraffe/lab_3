@@ -1,0 +1,80 @@
+@startuml
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+title Диаграмма последовательности: Обнаружение слов-паразитов (Filler Words)
+
+actor "Пользователь" as User
+participant "React\nSentenceAnalysis\nPanel" as FE #E3F2FD
+participant "Axios\nHTTP Client" as Ax #BBDEFB
+participant "FastAPI\nRouter\n(/simplify)" as Router #C8E6C9
+participant "Simplifier\nService" as Simp #E8F5E9
+participant "Groq API\n(LLM)" as Groq #FFECB3
+
+User -> FE : Нажимает\n"Analyse Text"
+activate FE
+FE -> Ax : POST /api/simplify\n{ text: "..." }
+activate Ax
+Ax -> Router : JSON request
+activate Router
+
+Router -> Simp : simplify_sentence(\ntext, api_key, model)
+activate Simp
+
+Simp -> Simp : Формирование\nSystem Prompt\n(4 категории паразитов,\nправила контекста)
+
+Simp -> Simp : Формирование\nUser Message:\n"Analyze this sentence\nfor filler words: ..."
+
+Simp -> Groq : chat.completions.create(\nmodel="qwen/qwen3-32b",\ntemperature=0.2,\ntimeout=10s)
+activate Groq
+Groq -> Groq : LLM анализирует\nконтекст каждого слова\n(like = глагол?\nlike = filler?)
+Groq --> Simp : JSON response:\n{detectedFillers: [...],\nsimplifiedText: "..."}
+deactivate Groq
+
+Simp -> Simp : _extract_json_object()\n(извлечение JSON из ответа)
+
+Simp -> Simp : json.loads(payload)\nВалидация структуры
+
+Simp -> Simp : Нормализация:\n- проверка suggestion\n  ∈ {"remove","replace"}\n- очистка полей
+
+Simp --> Router : {\n  originalText,\n  hasFillerWords,\n  detectedFillers,\n  simplifiedText\n}
+deactivate Simp
+
+Router --> Ax : 200 OK + JSON
+deactivate Router
+Ax --> FE : SimplifyResponse
+deactivate Ax
+
+FE -> FE : Отображение:\n— подсветка паразитов\n— упрощённый текст\n— suggestion badges
+FE --> User : Результат анализа
+deactivate FE
+
+== Обработка ошибок ==
+
+User -> FE : Нажимает "Analyse Text"\n(Groq API недоступен)
+activate FE
+FE -> Ax : POST /api/simplify
+activate Ax
+Ax -> Router : JSON request
+activate Router
+Router -> Simp : simplify_sentence(...)
+activate Simp
+Simp -> Groq : chat.completions.create(...)
+activate Groq
+Groq --> Simp : Exception: timeout
+deactivate Groq
+Simp -> Simp : safe_default:\n{hasFillerWords: false,\ndetectedFillers: [],\nsimplifiedText: original}
+Simp --> Router : safe_default
+deactivate Simp
+Router --> Ax : 200 OK (no fillers)
+deactivate Router
+Ax --> FE : Пустой результат
+deactivate Ax
+FE --> User : "Паразиты не найдены"
+deactivate FE
+
+@enduml

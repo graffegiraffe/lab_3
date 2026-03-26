@@ -1,0 +1,60 @@
+@startuml
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+title Диаграмма последовательности: Обнаружение семантических паразитов
+
+actor "Пользователь" as User
+participant "React\nSentenceAnalysis\nPanel" as FE #E3F2FD
+participant "Axios\nHTTP Client" as Ax #BBDEFB
+participant "FastAPI\nRouter\n(/analyze-parasites)" as Router #C8E6C9
+participant "Parasite\nAnalyzer" as Para #E8F5E9
+participant "Groq API\n(LLM)" as Groq #FFECB3
+
+User -> FE : Нажимает\n"Find parasites"
+activate FE
+
+FE -> FE : buildSemanticTree(tokens)\n→ SemanticTreeNode\n(иерархическое дерево)
+
+FE -> Ax : POST /api/analyze-parasites\n{ sentence, tree }
+activate Ax
+Ax -> Router : JSON request
+activate Router
+
+Router -> Para : analyze_parasites(\nsentence, tree, api_key, model)
+activate Para
+
+Para -> Para : json.dumps(tree)\nПодготовка промпта\n(русскоязычный шаблон)
+
+Para -> Groq : chat.completions.create(\nmodel="qwen/qwen3-32b",\ntemperature=0.2)
+activate Groq
+Groq -> Groq : LLM ищет:\n— плеоназмы\n— номинализации\n— пустые интенсификаторы\n— тавтологии\n— размытые существительные
+Groq --> Para : JSON array:\n[{node_id, word,\nparasite_type, reason,\nsuggestion}, ...]
+deactivate Groq
+
+Para -> Para : _extract_json_array()\njson.loads()\nВалидация
+
+Para --> Router : parasites: List[ParasiteItem]
+deactivate Para
+
+Router -> Router : collect_tree_node_ids(tree)\nФильтрация: оставить\nтолько валидные node_id
+
+Router -> Router : purity_score =\n(1 - parasites/total_nodes) × 100
+
+Router --> Ax : {\n  parasites: [...],\n  purity_score: 85.5\n}
+deactivate Router
+Ax --> FE : AnalyzeParasitesResponse
+deactivate Ax
+
+FE -> FE : Подсветка паразитов\nв дереве зависимостей\n(красная рамка + tooltip)
+
+FE -> FE : Отображение\npurity_score badge
+
+FE --> User : Результат:\nпаразиты выделены,\nоценка чистоты показана
+deactivate FE
+
+@enduml

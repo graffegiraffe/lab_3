@@ -1,0 +1,79 @@
+@startuml
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam linetype ortho
+
+title ER-диаграмма базы данных SyntaxLens
+
+entity "documents" as doc #E8F5E9 {
+    * **id** : INTEGER <<PK>>
+    --
+    * filename : VARCHAR(255)
+    * original_format : VARCHAR(10)
+    * uploaded_at : TIMESTAMP WITH TZ
+    * raw_text : TEXT
+    * word_count : INTEGER
+    * sentence_count : INTEGER
+}
+
+entity "sentences" as sent #E3F2FD {
+    * **id** : INTEGER <<PK>>
+    --
+    * document_id : INTEGER <<FK>>
+    * index : INTEGER
+    * text : TEXT
+    * complexity_score : FLOAT
+    * token_count : INTEGER
+}
+
+entity "tokens" as tok #FFF3E0 {
+    * **id** : INTEGER <<PK>>
+    --
+    * sentence_id : INTEGER <<FK>>
+    * index : INTEGER
+    * text : VARCHAR(500)
+    * lemma : VARCHAR(500)
+    * pos : VARCHAR(20)
+    * tag : VARCHAR(30)
+    * dep : VARCHAR(30)
+    * head_index : INTEGER
+    * is_stop : BOOLEAN
+    * is_punct : BOOLEAN
+    * ent_type : VARCHAR(50)
+}
+
+doc ||--o{ sent : "1 : N\n(CASCADE DELETE)"
+sent ||--o{ tok : "1 : N\n(CASCADE DELETE)"
+tok }o..o| tok : "head_index\n(self-reference)"
+
+note right of doc
+  Индексы:
+  - documents.id (PK)
+
+  Формат: txt
+end note
+
+note right of sent
+  Индексы:
+  - sentences.id (PK)
+  - sentences.document_id (FK)
+
+  complexity_score ∈ [0, 100]
+end note
+
+note right of tok
+  Индексы:
+  - tokens.id (PK)
+  - tokens.sentence_id (FK)
+
+  POS: Universal Dependencies
+  Tag: Penn Treebank
+  Dep: dependency relation
+  head_index → tokens[index]
+  (в рамках одного sentence)
+end note
+
+@enduml

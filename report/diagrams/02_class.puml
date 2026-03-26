@@ -1,0 +1,215 @@
+@startuml
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+
+title Диаграмма классов (Backend)
+
+package "Models (ORM)" #E8F5E9 {
+    class Document {
+        +id : int <<PK>>
+        +filename : str
+        +original_format : str
+        +uploaded_at : datetime
+        +raw_text : str
+        +word_count : int
+        +sentence_count : int
+        --
+        +sentences : List[Sentence]
+    }
+
+    class Sentence {
+        +id : int <<PK>>
+        +document_id : int <<FK>>
+        +index : int
+        +text : str
+        +complexity_score : float
+        +token_count : int
+        --
+        +document : Document
+        +tokens : List[Token]
+    }
+
+    class Token {
+        +id : int <<PK>>
+        +sentence_id : int <<FK>>
+        +index : int
+        +text : str
+        +lemma : str
+        +pos : str
+        +tag : str
+        +dep : str
+        +head_index : int
+        +is_stop : bool
+        +is_punct : bool
+        +ent_type : str
+        --
+        +sentence : Sentence
+    }
+
+    Document "1" *-down- "*" Sentence : contains >
+    Sentence "1" *-down- "*" Token : contains >
+    Token -[hidden]right-> Token
+}
+
+package "Schemas (Pydantic)" #E3F2FD {
+    class SimplifyRequest {
+        +text : str
+    }
+
+    class DetectedFiller {
+        +word : str
+        +index : int
+        +suggestion : "remove" | "replace"
+    }
+
+    class SimplifyResponse {
+        +originalText : str
+        +hasFillerWords : bool
+        +detectedFillers : List[DetectedFiller]
+        +simplifiedText : str
+    }
+
+    class AnalyzeRequest {
+        +text : str
+    }
+
+    class TokenResult {
+        +index : int
+        +text : str
+        +lemma : str
+        +pos : str
+        +pos_full : str
+        +tag : str
+        +tag_full : str
+        +dep : str
+        +dep_full : str
+        +head_index : int
+        +is_stop : bool
+        +is_punct : bool
+        +ent_type : str
+    }
+
+    class SentenceResult {
+        +index : int
+        +text : str
+        +complexity_score : float
+        +token_count : int
+        +tokens : List[TokenResult]
+    }
+
+    class AnalyzeResponse {
+        +sentence_count : int
+        +token_count : int
+        +parse_duration_ms : float
+        +sentences : List[SentenceResult]
+    }
+
+    class ParasiteItem {
+        +node_id : str
+        +word : str
+        +parasite_type : str
+        +reason : str
+        +suggestion : str
+    }
+
+    SimplifyResponse *-- DetectedFiller
+    AnalyzeResponse *-- SentenceResult
+    SentenceResult *-- TokenResult
+}
+
+package "Services" #FFF3E0 {
+    class NlpService <<module>> {
+        -_nlp : Language
+        +load_model(name: str) : void
+        +get_nlp() : Language
+        +process_text(text: str) : List[SentenceData]
+        -_parse_sync(text: str) : List[SentenceData]
+    }
+
+    class ComplexityService <<module>> {
+        +compute_raw_complexity(tokens) : float
+        +normalise_scores(scores) : List[float]
+        -_tree_depth(tokens) : int
+    }
+
+    class SimplifierService <<module>> {
+        +SYSTEM_PROMPT : str
+        +simplify_sentence(text, api_key, model) : dict
+        -_extract_json_object(text) : str
+    }
+
+    class ParasiteAnalyzer <<module>> {
+        +PROMPT_TEMPLATE : str
+        +analyze_parasites(sentence, tree, api_key, model) : list
+        +collect_tree_node_ids(tree) : set
+        -_extract_json_array(text) : str
+    }
+
+    class DocumentService <<module>> {
+        +process_upload(db, file_path, filename, ext) : ProcessingSummary
+    }
+
+    class PatternService <<module>> {
+        +search_pattern(db, query) : PatternSearchResponse
+    }
+
+    class TokenData <<dataclass>> {
+        +index : int
+        +text : str
+        +lemma : str
+        +pos : str
+        +tag : str
+        +dep : str
+        +head_index : int
+        +is_stop : bool
+        +is_punct : bool
+        +ent_type : str
+    }
+
+    class SentenceData <<dataclass>> {
+        +index : int
+        +text : str
+        +tokens : List[TokenData]
+    }
+
+    NlpService ..> SentenceData : creates
+    NlpService ..> TokenData : creates
+    DocumentService --> NlpService : uses
+    DocumentService --> ComplexityService : uses
+    ComplexityService ..> TokenData : reads
+}
+
+package "Repositories" #FCE4EC {
+    class DocumentRepository {
+        -db : AsyncSession
+        +create(filename, format, text, ...) : Document
+        +get_by_id(id) : Document
+        +list_all(offset, limit) : List[Document]
+        +delete(id) : void
+    }
+
+    class SentenceRepository {
+        -db : AsyncSession
+        +list_by_document(doc_id, filters) : List[Sentence]
+        +get_with_tokens(id) : Sentence
+    }
+
+    class TokenRepository {
+        -db : AsyncSession
+        +bulk_create(tokens) : void
+        +list_by_sentence(sent_id) : List[Token]
+    }
+
+    DocumentService --> DocumentRepository : uses
+    DocumentService --> SentenceRepository : uses
+    DocumentService --> TokenRepository : uses
+    DocumentRepository ..> Document : manages
+    SentenceRepository ..> Sentence : manages
+    TokenRepository ..> Token : manages
+}
+
+@enduml

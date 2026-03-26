@@ -1,0 +1,121 @@
+@startuml
+!theme plain
+skinparam backgroundColor white
+skinparam componentStyle rectangle
+skinparam defaultFontSize 13
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam roundcorner 10
+
+title Структурно-функциональная схема приложения SyntaxLens
+
+package "Frontend (React + TypeScript)" as FE #E3F2FD {
+    package "Pages" as Pages #BBDEFB {
+        [DashboardPage\n(Загрузка / Вставка)] as Dashboard
+        [LibraryPage\n(Библиотека документов)] as Library
+        [DocumentPage\n(Анализ документа)] as DocPage
+        [AnalysisPage\n(Эфемерный анализ)] as Analysis
+        [HelpPage\n(Справка)] as Help
+    }
+
+    package "UI Components" as UIComp #BBDEFB {
+        [SentenceAnalysisPanel] as SAP
+        [HierarchicalTree] as HTree
+        [DependencyTree\n(Arc Diagram)] as DTree
+        [PosTable] as PosT
+        [ComplexityBadge] as CBadge
+        [FileDropzone] as FDrop
+    }
+
+    package "State & API" as StateAPI #BBDEFB {
+        [Zustand Store\n(uiStore)] as Store
+        [Axios Client\n(api/hooks.ts)] as Axios
+    }
+}
+
+package "Backend (FastAPI + Python)" as BE #E8F5E9 {
+    package "Routers (API Layer)" as Routers #C8E6C9 {
+        [/documents] as RDoc
+        [/sentences] as RSent
+        [/tokens] as RTok
+        [/analyze] as RAn
+        [/simplify] as RSimp
+        [/analyze-parasites] as RPar
+        [/patterns/search] as RPat
+        [/export] as RExp
+    }
+
+    package "Services (Business Logic)" as Services #C8E6C9 {
+        [NLP Service\n(spaCy en_core_web_lg)] as NLP
+        [Complexity Service\n(Оценка сложности)] as Compl
+        [Document Service\n(Pipeline загрузки)] as DocSvc
+        [Simplifier Service\n(Filler Words)] as Simp
+        [Parasite Analyzer\n(Семантические паразиты)] as Para
+        [Pattern Service\n(SQL-поиск)] as PatSvc
+    }
+
+    package "Repositories (Data Access)" as Repos #C8E6C9 {
+        [DocumentRepo] as DRepo
+        [SentenceRepo] as SRepo
+        [TokenRepo] as TRepo
+    }
+
+    package "Models (ORM)" as Models #C8E6C9 {
+        [Document] as MDoc
+        [Sentence] as MSent
+        [Token] as MTok
+    }
+}
+
+database "PostgreSQL 18.1\n(Docker)" as DB #FFF9C4
+cloud "Groq Cloud API\n(qwen/qwen3-32b)" as Groq #FFECB3
+
+' Frontend connections
+Dashboard --> Axios
+Library --> Axios
+DocPage --> Axios
+Analysis --> Axios
+SAP --> HTree
+SAP --> DTree
+SAP --> PosT
+SAP --> CBadge
+Dashboard --> FDrop
+Dashboard --> Store
+Analysis --> Store
+
+' Frontend to Backend
+Axios -down-> Routers : HTTP REST\n/api/*
+
+' Router to Service
+RDoc --> DocSvc
+RSent --> SRepo
+RTok --> TRepo
+RAn --> NLP
+RAn --> Compl
+RSimp --> Simp
+RPar --> Para
+RPat --> PatSvc
+RExp --> DRepo
+
+' Service internal
+DocSvc --> NLP
+DocSvc --> Compl
+DocSvc --> DRepo
+DocSvc --> SRepo
+DocSvc --> TRepo
+
+' Repos to Models
+DRepo --> MDoc
+SRepo --> MSent
+TRepo --> MTok
+
+' Models to DB
+MDoc -down-> DB : SQLAlchemy\nAsync
+MSent -down-> DB
+MTok -down-> DB
+
+' External API
+Simp -right-> Groq : REST API
+Para -right-> Groq
+
+@enduml

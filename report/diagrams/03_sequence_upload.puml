@@ -1,0 +1,95 @@
+@startuml
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+title Диаграмма последовательности: Загрузка и анализ документа
+
+actor "Пользователь" as User
+participant "React\nDashboardPage" as FE #E3F2FD
+participant "Axios\nHTTP Client" as Ax #BBDEFB
+participant "FastAPI\nRouter\n(/documents)" as Router #C8E6C9
+participant "Document\nService" as DocSvc #E8F5E9
+participant "File\nParser" as Parser #E8F5E9
+participant "NLP Service\n(spaCy)" as NLP #FFF3E0
+participant "Complexity\nService" as Compl #FFF3E0
+participant "Repository\nLayer" as Repo #FCE4EC
+database "PostgreSQL" as DB #FFF9C4
+
+User -> FE : Выбирает файл .txt\n(drag-and-drop)
+activate FE
+FE -> Ax : uploadDocument(file)\nPOST /api/documents/upload
+activate Ax
+Ax -> Router : multipart/form-data
+activate Router
+
+Router -> Router : Валидация\n(размер ≤ 50 MB,\nрасширение .txt)
+
+Router -> DocSvc : process_upload(file_path, filename, ext)
+activate DocSvc
+
+DocSvc -> Parser : parse(file_path, ".txt")
+activate Parser
+Parser -> Parser : read_text(UTF-8)\nfallback Latin-1
+Parser --> DocSvc : raw_text: str
+deactivate Parser
+
+DocSvc -> NLP : process_text(raw_text)
+activate NLP
+NLP -> NLP : nlp(text)\n— токенизация\n— POS-тегирование\n— dependency parsing\n— NER
+NLP --> DocSvc : SentenceData[]
+deactivate NLP
+
+DocSvc -> Compl : compute_raw_complexity(tokens)\nдля каждого предложения
+activate Compl
+Compl -> Compl : tree_depth × 2.0\n+ sub_clauses × 3.0\n+ avg_dep_dist × 2.5\n+ log1p(n) × 1.5
+Compl --> DocSvc : raw_scores[]
+deactivate Compl
+
+DocSvc -> Compl : normalise_scores(raw_scores)
+activate Compl
+Compl --> DocSvc : normalized [0..100]
+deactivate Compl
+
+DocSvc -> Repo : create Document
+activate Repo
+Repo -> DB : INSERT INTO documents
+DB --> Repo : document.id
+deactivate Repo
+
+loop Для каждого предложения
+    DocSvc -> Repo : create Sentence
+    activate Repo
+    Repo -> DB : INSERT INTO sentences
+    DB --> Repo : sentence.id
+    deactivate Repo
+
+    DocSvc -> Repo : bulk_create Tokens
+    activate Repo
+    Repo -> DB : INSERT INTO tokens (batch)
+    DB --> Repo : OK
+    deactivate Repo
+end
+
+DocSvc -> Repo : COMMIT
+activate Repo
+Repo -> DB : COMMIT
+DB --> Repo : OK
+deactivate Repo
+
+DocSvc --> Router : ProcessingSummary\n{document_id, sentence_count,\ntoken_count, parse_duration_ms}
+deactivate DocSvc
+
+Router --> Ax : 200 OK + JSON
+deactivate Router
+Ax --> FE : ProcessingSummary
+deactivate Ax
+
+FE -> FE : navigate(\n"/documents/{id}")
+FE --> User : Перенаправление\nна страницу документа
+deactivate FE
+
+@enduml

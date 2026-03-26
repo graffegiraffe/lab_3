@@ -1,0 +1,52 @@
+@startuml
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+
+title Диаграмма активности: Алгоритм вычисления сложности предложения
+
+start
+
+:Получить список токенов\nпредложения (TokenData[]);
+
+if (tokens пуст?) then (да)
+  :return 0.0;
+  stop
+else (нет)
+endif
+
+partition "Вычисление глубины дерева" {
+    :Построить карту children\nиз head_index;
+    :Найти ROOT токен\n(dep == "ROOT");
+    :DFS от ROOT:\nmax_depth = max глубина;
+}
+
+partition "Подсчёт подчинительных связей" {
+    :sub_clauses = count(\ndep ∈ {relcl, advcl,\nccomp, xcomp, acl});
+}
+
+partition "Средняя дистанция зависимостей" {
+    :avg_dep_dist =\nΣ|head_index - index| / N;
+}
+
+partition "Взвешенная формула" {
+    :raw_score =\ndepth × 2.0 +\nsub_clauses × 3.0 +\navg_dep_dist × 2.5 +\nlog1p(N) × 1.5;
+}
+
+:Вернуть raw_score;
+
+note right
+  Далее normalise_scores()
+  приводит все raw_score
+  документа к диапазону
+  [0, 100]:
+
+  normalized =
+  (raw - min)/(max - min) × 100
+end note
+
+stop
+
+@enduml

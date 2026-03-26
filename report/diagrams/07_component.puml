@@ -1,0 +1,77 @@
+@startuml
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontSize 12
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+
+title Диаграмма компонентов (Component Diagram)
+
+node "Browser" as Browser {
+    package "React SPA\n(port 5173)" as ReactApp #E3F2FD {
+        [Pages\n(Dashboard, Library,\nDocument, Analysis, Help)] as Pages
+        [UI Components\n(Tree, Table, Badge,\nDropzone, Panel)] as UIComp
+        [Zustand Store] as ZStore
+        [Axios Client] as AxClient
+    }
+}
+
+node "Backend Server" as Server {
+    package "FastAPI\n(port 8000)" as FastApp #E8F5E9 {
+        [API Routers\n(8 endpoints)] as Routers
+        [Pydantic Schemas\n(Validation Layer)] as Schemas
+    }
+
+    package "Business Logic" as BizLogic #FFF3E0 {
+        [NLP Service] as NLPSvc
+        [Complexity Service] as ComplSvc
+        [Document Service] as DocSvc
+        [Simplifier Service] as SimpSvc
+        [Parasite Analyzer] as ParaSvc
+        [Pattern Service] as PatSvc
+    }
+
+    package "Data Access" as DataAccess #FCE4EC {
+        [Document Repository] as DocRepo
+        [Sentence Repository] as SentRepo
+        [Token Repository] as TokRepo
+    }
+
+    component "spaCy\nen_core_web_lg\n(560 MB)" as SpaCy #FFE0B2
+    component "File Parser\n(.txt)" as FileParser #FFE0B2
+}
+
+database "PostgreSQL 18.1\n(Docker Container\nport 5432)" as PG #FFF9C4
+
+cloud "Groq Cloud\nAPI" as GroqAPI #FFECB3 {
+    component "qwen/qwen3-32b\n(LLM)" as LLM
+}
+
+' Frontend internal
+Pages --> UIComp
+Pages --> ZStore
+Pages --> AxClient
+
+' Frontend to Backend
+AxClient -down-> Routers : HTTP REST\n(JSON over /api/*)
+
+' Backend internal
+Routers --> Schemas : validates
+Routers --> BizLogic : delegates
+
+NLPSvc --> SpaCy : wraps
+DocSvc --> FileParser : uses
+DocSvc --> NLPSvc
+DocSvc --> ComplSvc
+DocSvc --> DataAccess
+
+BizLogic --> DataAccess : queries
+
+' Data Access to DB
+DataAccess -down-> PG : SQLAlchemy\nAsync (asyncpg)
+
+' LLM connections
+SimpSvc -right-> GroqAPI : HTTPS
+ParaSvc -right-> GroqAPI : HTTPS
+
+@enduml
